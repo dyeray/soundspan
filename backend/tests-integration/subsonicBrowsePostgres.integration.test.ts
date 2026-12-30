@@ -1,7 +1,12 @@
 import type { Client } from "pg";
 import { updateMultipleArtistCounts } from "../src/services/artistCountsService";
 import { prisma } from "../src/utils/db";
-import { LIBRARY_ALBUM_WHERE } from "../src/routes/subsonic/shared";
+import { readLibraryArtist } from "../src/services/libraryArtistReads";
+import { searchLibraryMusic } from "../src/services/librarySearchReads";
+import {
+    LIBRARY_ALBUM_WHERE,
+    LIBRARY_TRACK_WHERE,
+} from "../src/routes/subsonic/shared";
 import {
     buildSongsByGenreWhere,
     loadSongsByGenrePageIds,
@@ -90,6 +95,7 @@ async function seedFixtureTracks(): Promise<void> {
         ),
     );
     await Promise.all([
+        seedTrack("catalog-track:duplicate", ALBUM_IDS[0], 1),
         seedTrack(
             "subsonic-removed-track",
             ALBUM_IDS[1],
@@ -113,6 +119,7 @@ async function seedFixtureGenres(): Promise<void> {
                 trackId,
                 genreId: rock.id,
             })),
+            { trackId: "catalog-track:duplicate", genreId: rock.id },
             { trackId: "subsonic-removed-track", genreId: rock.id },
             { trackId: "subsonic-discover-rock", genreId: rock.id },
             { trackId: "subsonic-jazz-track", genreId: jazz.id },
@@ -168,6 +175,33 @@ describeWithPostgres("Subsonic browse PostgreSQL behavior", () => {
         expect(countsDerived).toEqual([{ id: ARTIST_IDS[0] }]);
     });
 
+    it("omits catalogue duplicates from artist totals and search results", async () => {
+        const scope = {
+            albumLocations: ["LIBRARY", "FEDERATED"] as const,
+            trackWhere: LIBRARY_TRACK_WHERE,
+        };
+        const artist = await readLibraryArtist({
+            ...scope,
+            lookup: { id: ARTIST_IDS[0] },
+            requireVisibleAlbum: true,
+            albumOrder: "year-title",
+        });
+        expect(artist?.albums[0].tracks).toHaveLength(ROCK_TRACK_IDS.length);
+
+        const page = { limit: 20, offset: 0 };
+        const results = await searchLibraryMusic({
+            ...scope,
+            query: ARTIST_IDS[0],
+            artists: page,
+            albums: page,
+            tracks: page,
+        });
+        expect(results.tracks.map((track) => track.id).sort()).toEqual(
+            ROCK_TRACK_IDS,
+        );
+        expect(results.albums[0].songCount).toBe(ROCK_TRACK_IDS.length);
+    });
+
     it("partitions SQL pages into the same exhaustive membership as Prisma", async () => {
         const prismaIds = (
             await prisma.track.findMany({
@@ -175,6 +209,7 @@ describeWithPostgres("Subsonic browse PostgreSQL behavior", () => {
                 select: { id: true },
             })
         ).map(({ id }) => id);
+        expect(prismaIds.sort()).toEqual(ROCK_TRACK_IDS);
         const dayKey = "2026-08-25";
         const pages = await Promise.all(
             [0, 3, 6].map((offset) =>
