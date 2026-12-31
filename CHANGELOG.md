@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- YouTube Music album imports retain the requested release group and name failed songs in partial download history. Partial downloads keep missing songs available for streaming on library albums with catalogue persistence enabled.
 - Artist pages no longer cache failed MusicBrainz artist or discography lookups as missing albums.
 - YouTube Music album downloads use the same primary player clients as individual song downloads.
 - Subsonic hides fileless catalogue placeholders after a local import. The scanner also checks for missing artwork when importing into a cached catalogue album.
