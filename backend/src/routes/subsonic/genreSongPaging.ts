@@ -55,7 +55,9 @@ export async function loadSongsByGenrePageIds(
         WHERE track."removedAt" IS NULL
           AND album.location IN ('LIBRARY', 'FEDERATED')
           AND (
-              track.origin = 'LOCAL'
+              (track.origin = 'LOCAL' AND (
+                  track."filePath" IS NOT NULL OR track.id NOT LIKE 'catalog-track:%'
+              ))
               OR (
                   track.origin = 'FEDERATED'
                   AND (
